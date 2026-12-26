@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>场景还原 · 电脑版</title>
+<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f5f3;color:#1c1c1e;font-size:14px}
+header{background:#1c2321;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:20px;margin:0}header span{opacity:.75;font-size:13px}
+main{max-width:1280px;margin:auto;padding:18px 24px 40px;display:grid;grid-template-columns:380px 1fr;gap:16px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 10px}
+#drop{border:2px dashed #b34700;border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;background:#fff8f2}
+#drop.over{background:#ffe9d6}
+#drop b{font-size:16px}.hint{color:#565d68;font-size:13px;line-height:1.6}
+select,input[type=text]{width:100%;min-height:40px;border:1px solid #d8dcd6;border-radius:8px;padding:8px 10px;font-size:14px;margin:6px 0 10px}
+label{font-size:13px;color:#565d68}
+button,.btn{display:inline-block;min-height:42px;padding:10px 16px;border:0;border-radius:9px;background:#b34700;color:#fff;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+.btn.ghost{background:#fff;color:#1c1c1e;border:1px solid #d8dcd6}
+.file{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #eee;font-size:13px}
+.bar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:#b34700;width:0}
+model-viewer{width:100%;height:520px;background:#e9ebe7;border-radius:12px}
+img.full{width:100%;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px;border-bottom:1px solid #eee;text-align:left}
+.pill{display:inline-block;background:#eef3ee;border-radius:99px;padding:3px 10px;font-size:12px;margin-right:6px}
+</style></head><body>
+<header><h1>场景还原 · 电脑版</h1><span>图纸 / 平面图 / 施工图 / 三角度图 → 3D模型 + 效果图 + 报价表</span></header>
+<main>
+<section>
+ <div class="card"><h2>① 上传图纸建任务</h2>
+  <label>任务名称</label><input type="text" id="tname" placeholder="如：千百度常州万象城店">
+  <label>资料类型</label>
+  <select id="ttype"><option>PDF图纸（平面图带道具标注）</option><option>平面图+施工图</option><option>三角度效果图</option><option>店铺照片/视频链接素材</option><option>混合资料</option></select>
+  <div id="drop"><b>拖拽文件到这里</b><div class="hint">或点击选择，可多选<br>PDF / DWG / DXF / JPG / PNG / MP4</div></div>
+  <input type="file" id="picker" multiple hidden accept=".pdf,.dwg,.dxf,.jpg,.jpeg,.png,.webp,.mp4">
+  <div id="files"></div>
+  <button id="submit">提交还原任务</button>
+  <div class="hint" id="note">文件先在本机登记；提交后生成任务单，处理进度在右侧任务区更新。平面图带道具名称标注的，自动对照样子库认道具、对报价单价。</div>
+ </div>
+ <div class="card"><h2>任务进度</h2><div id="tasks">
+  <div class="file"><span>千百度鞋店（示例已完成）</span><span class="pill">已完成</span></div>
+  <div class="bar"><i style="width:100%"></i></div>
+  <div class="hint">粗模已出；高斯泼溅精模在 Kaggle 训练中，好了在此更新下载。</div>
+ </div></div>
+</section>
+<section>
+ <div class="card"><h2>② 3D预览（拖动旋转 / 滚轮缩放）</h2>
+  <model-viewer src="assets/qianbaidu.glb" camera-controls auto-rotate shadow-intensity="1" alt="千百度3D模型"></model-viewer>
+ </div>
+ <div class="card"><h2>③ 导出下载</h2>
+  <a class="btn" href="assets/qianbaidu.fbx" download>FBX（进3ds Max）</a>
+  <a class="btn" href="assets/qianbaidu.obj" download>OBJ</a>
+  <a class="btn ghost" href="assets/qianbaidu.glb" download>GLB</a>
+  <a class="btn ghost" href="assets/preview.png" download>效果图</a>
+  <a class="btn ghost" href="assets/floorplan.png" download>平面图</a>
+  <a class="btn ghost" href="assets/quote.csv" download>报价表CSV</a>
+  <div class="hint">.max 原生格式需在 3ds Max 里导入 FBX 后另存；尺寸/材质随 FBX 带入。</div>
+ </div>
+ <div class="card"><h2>效果图 / 平面图</h2>
+  <img class="full" src="assets/preview.png" alt="效果图">
+  <img class="full" src="assets/floorplan.png" alt="平面图" style="margin-top:10px">
+ </div>
+</section>
+</main>
+<script>
+const drop=document.getElementById('drop'),picker=document.getElementById('picker'),filesEl=document.getElementById('files');
+let files=[];
+drop.onclick=()=>picker.click();
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
+picker.onchange=()=>add(picker.files);
+function add(list){for(const f of list)files.push(f);render()}
+function render(){filesEl.innerHTML=files.map((f,i)=>`<div class="file"><span>${f.name}</span><span>${(f.size/1048576).toFixed(2)} MB</span></div>`).join('')||''}
+document.getElementById('submit').onclick=()=>{
+ if(!files.length){alert('先拖入图纸文件');return}
+ const name=document.getElementById('tname').value||'未命名任务';
+ const type=document.getElementById('ttype').value;
+ const tasks=JSON.parse(localStorage.getItem('sceneTasks')||'[]');
+ tasks.unshift({name,type,count:files.length,at:new Date().toLocaleString('zh-CN'),status:'待处理'});
+ localStorage.setItem('sceneTasks',JSON.stringify(tasks));
+ document.getElementById('tasks').insertAdjacentHTML('afterbegin',
+  `<div class="file"><span>${name}（${type}，${files.length}个文件）</span><span class="pill">待处理</span></div><div class="bar"><i style="width:8%"></i></div>`);
+ document.getElementById('note').textContent='任务单已生成：'+name+'。把图纸文件发给助手后开始还原，进度与产物更新在本页。';
+ files=[];render();
+};
+</script></body></html>
