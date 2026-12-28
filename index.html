@@ -164,13 +164,13 @@ label.drop{margin:0}
   <!-- 新建场景还原 -->
   <div>
     <h1>新建场景还原</h1>
-    <div class="sub">效果图汇集上传：多店铺效果图混传，助手自动识别分店建模；店铺照片传实际照片对照识别。也可传视频/施工图/平面图/DWG或粘平台链接。</div>
+    <div class="sub">效果图汇集上传：多店铺效果图混传，以后就按上传的效果图建模；首批多图作学习数据存档，本次只建广州云山一个（按效果图里广州云山那张/那组建模，其余只存档不建）；店铺照片传实际照片对照广州云山识别。也可传视频/施工图/平面图/DWG或粘平台链接。</div>
   </div>
 
   <section class="card">
     <label class="drop" id="drop" for="picker">
-      <div class="big">＋效果图汇集上传（多店铺混传）</div>
-      <div class="small">好多店铺效果图一起传，助手自行识别分店铺并建模 · 也可混传视频/施工图/平面图/DWG · 单文件≤18MB自动保存后端刷新不丢 · 最多64个</div>
+      <div class="big">＋效果图汇集上传（只建广州云山一个）</div>
+      <div class="small">以后按上传的效果图建模；首批多图作学习数据存档，不分店铺，本次只建广州云山一个，其余只存档不建 · 也可混传视频/施工图/平面图/DWG · 单文件≤18MB自动保存后端刷新不丢 · 最多64个</div>
     </label>
     <input type="file" id="picker" multiple class="filepick" accept="video/*,image/*,application/pdf,.pdf,.dwg,.dxf">
     <div class="row mt">
@@ -184,7 +184,7 @@ label.drop{margin:0}
     <label>店铺实际照片（JPG/PNG/WebP，可多选）</label>
     <label class="drop" id="photoDrop" for="photoPicker">
       <div class="big">＋上传店铺实际照片</div>
-      <div class="small">实际照片与效果图对照识别 · 拖拽或点击选择 · 多选选中即预览</div>
+      <div class="small">实际照片对照广州云山效果图识别 · 拖拽或点击选择 · 多选选中即预览</div>
     </label>
     <input type="file" id="photoPicker" multiple class="filepick" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
     <div class="thumbs" id="thumbs"></div>
@@ -476,7 +476,7 @@ label.drop{margin:0}
     </details>
   </section>
 
-  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228q · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
+  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228r · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
 <section class="card"><details id="toolsDetails"><summary><b>工具库（2026-12-26 更新，点开看）</b></summary>
 <p class="hint">还原相关工具，方法已集成进本页/内站面板，原文备查。</p>
 <a class="tool" target="_blank" href="https://github.com/colmap/colmap" style="display:block;padding:10px 0;color:inherit"><b>COLMAP+Brush 高斯泼溅（已集成）</b><div class="hint">同店多图重建/泼溅精细，Kaggle/Colab GPU；重叠不够降级粗模</div></a>
