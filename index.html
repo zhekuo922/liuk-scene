@@ -438,15 +438,15 @@ document.getElementById('folderBtn').onclick=()=>document.getElementById('folder
 ['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
-picker.onchange=()=>add(picker.files);
-document.getElementById('folder').onchange=e=>add(e.target.files);
+picker.onchange=()=>{add([...picker.files]);picker.value=''};
+document.getElementById('folder').onchange=e=>{add([...e.target.files]);e.target.value=''};
 function add(list){for(const f of list){if(files.length>=16)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f)}render()}
 const photoDrop=document.getElementById('photoDrop'),photoPicker=document.getElementById('photoPicker');
 photoDrop.onclick=()=>photoPicker.click();
 ['dragover','dragenter'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.remove('over')}));
 photoDrop.addEventListener('drop',ev=>add([...ev.dataTransfer.files].filter(f=>f.type.startsWith('image/'))));
-photoPicker.onchange=()=>add(photoPicker.files);
+photoPicker.onchange=()=>{add([...photoPicker.files]);photoPicker.value=''};
 function renderThumbs(){const imgs=files.filter(f=>f.type.startsWith('image/'));
  document.getElementById('thumbs').innerHTML=imgs.map(f=>`<figure><img src="${URL.createObjectURL(f)}" alt="${f.name}"><figcaption>${f.name}</figcaption></figure>`).join('');
  document.getElementById('photoCount').textContent=imgs.length?`已选照片 ${imgs.length} 张`:'';
@@ -503,14 +503,15 @@ function wireDrop(dropId,pickerId,listId,max,onDone){
   d.onclick=()=>p.click();
   ['dragover','dragenter'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.add('over')}));
   ['dragleave','drop'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.remove('over')}));
+  let acc=[];
   const show=list=>{
-    const arr=[...list].slice(0,max);
-    document.getElementById(listId).innerHTML=arr.map(f=>`<div class="file"><span>${f.name}</span><span>${(f.size/1048576).toFixed(2)} MB</span></div>`).join('');
-    if(onDone)onDone(arr);
+    acc=[...acc,...list].slice(0,max);
+    document.getElementById(listId).innerHTML=acc.map(f=>`<div class="file"><span>${f.name}</span><span>${(f.size/1048576).toFixed(2)} MB</span></div>`).join('');
+    if(onDone)onDone(acc);
   };
   d.addEventListener('drop',ev=>show(ev.dataTransfer.files));
-  p.onchange=()=>show(p.files);
-  return ()=>[...p.files].slice(0,max);
+  p.onchange=()=>{show([...p.files]);p.value=''};
+  return ()=>acc.slice(0,max);
 }
 let propCount=0,dwgCount=0;
 wireDrop('propDrop','propPicker','propFiles',32,arr=>{
