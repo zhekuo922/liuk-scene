@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blender场景还原 · 外站版</title>
-<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js">
+<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<script>
 // ---- 上传持久化：选中即存后端，打开拉列表恢复，刷新不丢 ----
 const SCENE_BACKEND='https://api.liuk8.eu.cc';
 const escHtml=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -29,7 +30,7 @@ async function saveToBackend(f,kind){
   loadSaved();
  }catch(e){setSaveStatus('保存后端失败：'+f.name+'（'+e.message+'），本地预览还在，刷新会丢，请重试上传。')}
 }
-const KIND_LABEL={scene:'场景素材',prop:'道具样子',dwg:'整套DWG'};
+const KIND_LABEL={scene:'效果图汇集',photo:'实际照片',prop:'道具样子',dwg:'整套DWG'};
 function renderSaved(list){
  const box=document.getElementById('savedBox');if(!box)return;
  if(!list.length){box.innerHTML='<div class="hint">后端已保存：暂无。上传后自动保存，刷新不丢。</div>';return}
@@ -55,7 +56,7 @@ async function deleteSaved(id){
   setSaveStatus('已删除后端保存文件。');loadSaved();
  }catch(e){setSaveStatus('删除失败：'+e.message)}
 }
-loadSaved();
+document.addEventListener('DOMContentLoaded',loadSaved);
 </script>
 <style>
 :root{
@@ -132,6 +133,8 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
 .quick button,.quick .btn{flex:1 1 30%}
 .subzone{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
 .danger{color:var(--bad);border-color:var(--bad)}
+.filepick{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+label.drop{margin:0}
 </style>
 </head>
 <body>
@@ -161,29 +164,29 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
   <!-- 新建场景还原 -->
   <div>
     <h1>新建场景还原</h1>
-    <div class="sub">上传视频 / 照片 / 施工图 / 平面图 / DWG图纸，或粘平台链接，还原成可下载的 3D 场景。</div>
+    <div class="sub">效果图汇集上传：多店铺效果图混传，助手自动识别分店建模；店铺照片传实际照片对照识别。也可传视频/施工图/平面图/DWG或粘平台链接。</div>
   </div>
 
   <section class="card">
-    <div class="drop" id="drop">
-      <div class="big">＋上传视频/照片/施工图/平面图/DWG图纸</div>
-      <div class="small">拖拽到这里或点击选择 · 单文件≤18MB自动保存后端刷新不丢 · 最多16个</div>
-    </div>
-    <input type="file" id="picker" multiple hidden accept="video/*,image/*,application/pdf,.pdf,.dwg,.dxf">
+    <label class="drop" id="drop" for="picker">
+      <div class="big">＋效果图汇集上传（多店铺混传）</div>
+      <div class="small">好多店铺效果图一起传，助手自行识别分店铺并建模 · 也可混传视频/施工图/平面图/DWG · 单文件≤18MB自动保存后端刷新不丢 · 最多64个</div>
+    </label>
+    <input type="file" id="picker" multiple class="filepick" accept="video/*,image/*,application/pdf,.pdf,.dwg,.dxf">
     <div class="row mt">
       <button type="button" id="folderBtn">选择文件夹上传</button>
     </div>
-    <input type="file" id="folder" webkitdirectory hidden>
+    <input type="file" id="folder" webkitdirectory class="filepick">
     <div id="files"></div>
     <div class="hint mt" id="saveStatus"></div>
     <div id="savedBox" class="mt"></div>
 
-    <label>店铺照片（JPG/PNG/WebP，可多选）</label>
-    <div class="drop" id="photoDrop">
-      <div class="big">＋上传店铺照片</div>
-      <div class="small">拖拽照片到这里或点击选择 · 多选选中即预览 · 与上方文件合并提交</div>
-    </div>
-    <input type="file" id="photoPicker" multiple hidden accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+    <label>店铺实际照片（JPG/PNG/WebP，可多选）</label>
+    <label class="drop" id="photoDrop" for="photoPicker">
+      <div class="big">＋上传店铺实际照片</div>
+      <div class="small">实际照片与效果图对照识别 · 拖拽或点击选择 · 多选选中即预览</div>
+    </label>
+    <input type="file" id="photoPicker" multiple class="filepick" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
     <div class="thumbs" id="thumbs"></div>
     <div class="hint" id="photoCount"></div>
 
@@ -233,22 +236,22 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     <div class="sub">单个道具平面样子入库提取几何指纹，整套平面图靠图块名+标注+指纹三路认名。</div>
   </div>
   <section class="card">
-    <div class="drop" id="propDrop">
+    <label class="drop" id="propDrop" for="propPicker">
       <div class="big">＋上传单个道具平面样子</div>
       <div class="small">.dwg/.dxf/图片/PDF · 文件名=道具名 · 多选≤32</div>
-    </div>
-    <input type="file" id="propPicker" multiple hidden accept=".dwg,.dxf,image/*,application/pdf,.pdf">
+    </label>
+    <input type="file" id="propPicker" multiple class="filepick" accept=".dwg,.dxf,image/*,application/pdf,.pdf">
     <div id="propFiles"></div>
     <div class="hint mt" id="propEmpty">样子库当前 0 条（空库）。上传单个道具平面样子后提取几何指纹入库；认不出标待确认。</div>
 
     <div class="subzone">
       <h3>整套 DWG 平面图识别计数报价</h3>
       <div class="hint">上传整套 .dwg/.dxf（≤8个）：转DXF读实体→闭合轮廓聚类切道具（散线/炸开图块也切）→认名→尺寸标注/比例校准→计数→对标准单价（310条）出报价审核表，缺价标红。报价数据与报价站一致。</div>
-      <div class="drop mt" id="dwgDrop">
+      <label class="drop mt" id="dwgDrop" for="dwgPicker">
         <div class="big">＋上传整套 DWG/DXF 平面图</div>
         <div class="small">拖拽到这里或点击选择 · 最多8个</div>
-      </div>
-      <input type="file" id="dwgPicker" multiple hidden accept=".dwg,.dxf">
+      </label>
+      <input type="file" id="dwgPicker" multiple class="filepick" accept=".dwg,.dxf">
       <div id="dwgFiles"></div>
       <label for="shopName">店名</label>
       <input type="text" id="shopName" placeholder="如：千百度常州万象城店">
@@ -473,7 +476,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     </details>
   </section>
 
-  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228p · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
+  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228q · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
 <section class="card"><details id="toolsDetails"><summary><b>工具库（2026-12-26 更新，点开看）</b></summary>
 <p class="hint">还原相关工具，方法已集成进本页/内站面板，原文备查。</p>
 <a class="tool" target="_blank" href="https://github.com/colmap/colmap" style="display:block;padding:10px 0;color:inherit"><b>COLMAP+Brush 高斯泼溅（已集成）</b><div class="hint">同店多图重建/泼溅精细，Kaggle/Colab GPU；重叠不够降级粗模</div></a>
@@ -487,20 +490,18 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
 <script>
 const drop=document.getElementById('drop'),picker=document.getElementById('picker'),filesEl=document.getElementById('files');
 let files=[];
-drop.onclick=()=>picker.click();
 document.getElementById('folderBtn').onclick=()=>document.getElementById('folder').click();
 ['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
 picker.onchange=()=>{add([...picker.files]);picker.value=''};
 document.getElementById('folder').onchange=e=>{add([...e.target.files]);e.target.value=''};
-function add(list){for(const f of list){if(files.length>=16)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f);saveToBackend(f,'scene')}render()}
+function add(list,kind){for(const f of list){if(files.length>=64)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f);try{saveToBackend(f,kind||'scene')}catch(e){}}render()}
 const photoDrop=document.getElementById('photoDrop'),photoPicker=document.getElementById('photoPicker');
-photoDrop.onclick=()=>photoPicker.click();
 ['dragover','dragenter'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.remove('over')}));
-photoDrop.addEventListener('drop',ev=>add([...ev.dataTransfer.files].filter(f=>f.type.startsWith('image/'))));
-photoPicker.onchange=()=>{add([...photoPicker.files]);photoPicker.value=''};
+photoDrop.addEventListener('drop',ev=>add([...ev.dataTransfer.files].filter(f=>f.type.startsWith('image/')),'photo'));
+photoPicker.onchange=()=>{add([...photoPicker.files],'photo');photoPicker.value=''};
 function renderThumbs(){const imgs=files.filter(f=>f.type.startsWith('image/'));
  document.getElementById('thumbs').innerHTML=imgs.map(f=>`<figure><img src="${URL.createObjectURL(f)}" alt="${f.name}"><figcaption>${f.name}</figcaption></figure>`).join('');
  document.getElementById('photoCount').textContent=imgs.length?`已选照片 ${imgs.length} 张`:'';
@@ -554,7 +555,6 @@ document.getElementById('kaggleCheck').onclick=()=>{
 // 道具样子库 / 整套 DWG（本机登记）
 function wireDrop(dropId,pickerId,listId,max,onDone,kind){
   const d=document.getElementById(dropId),p=document.getElementById(pickerId);
-  d.onclick=()=>p.click();
   ['dragover','dragenter'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.add('over')}));
   ['dragleave','drop'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.remove('over')}));
   let acc=[];
