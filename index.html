@@ -65,7 +65,7 @@ function renderSaved(list){
  const box=document.getElementById('savedBox');if(!box)return;
  if(!list.length){box.innerHTML='<div class="hint">后端已保存：暂无。上传后自动保存，刷新不丢。</div>';return}
  box.innerHTML='<div class="hint">后端已保存 '+list.length+' 个（刷新不丢，助手自动领取）：</div>'+list.map(u=>
-  `<div class="file"><span>${u.thumb?`<img src="${u.thumb}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px">`:''}${escHtml(u.fileName)}<br><span class="hint">${KIND_LABEL[u.kind]||escHtml(u.kind||'')} · ${(u.size/1048576).toFixed(2)} MB · ${new Date(u.createdAt).toLocaleString('zh-CN')} · ${u.status==='pending'?'待助手领取':escHtml(u.status||'')}</span></span><button type="button" class="btn-sm danger" onclick="deleteSaved('${u.id}')">删除</button></div>`).join('');
+  `<div class="file"><span>${u.thumb?`<img src="${u.thumb}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px">`:''}${escHtml(u.fileName)}<br><span class="hint">${KIND_LABEL[u.kind]||escHtml(u.kind||'')} · ${(u.size/1048576).toFixed(2)} MB · ${new Date(u.createdAt).toLocaleString('zh-CN')} · ${u.status==='done'?'已建模/已处理':u.status==='claimed'?'已领取处理中':'待助手领取'}</span></span><button type="button" class="btn-sm danger" onclick="deleteSaved('${u.id}')">删除</button></div>`).join('');
 }
 async function loadSaved(){
  try{
@@ -506,7 +506,7 @@ label.drop{margin:0}
     </details>
   </section>
 
-  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228s · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
+  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228t · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
 <section class="card"><details id="toolsDetails"><summary><b>工具库（2026-12-26 更新，点开看）</b></summary>
 <p class="hint">还原相关工具，方法已集成进本页/内站面板，原文备查。</p>
 <a class="tool" target="_blank" href="https://github.com/colmap/colmap" style="display:block;padding:10px 0;color:inherit"><b>COLMAP+Brush 高斯泼溅（已集成）</b><div class="hint">同店多图重建/泼溅精细，Kaggle/Colab GPU；重叠不够降级粗模</div></a>
@@ -564,15 +564,20 @@ function submitTask(){
  tasks.unshift(rec);
  localStorage.setItem('sceneTasks',JSON.stringify(tasks));
  renderLocalTasks();
+ fetch('https://api.liuk8.eu.cc/api/scene/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(rec)}).then(()=>renderLocalTasks()).catch(()=>{});
  document.getElementById('note').textContent='任务单已生成：'+name+'（'+rec.scene+' · '+rec.method+'）。文件已保存后端，助手自动领取开始还原，进度与产物回填本页。';
  files=[];render();
 }
 document.getElementById('submit').onclick=submitTask;
 document.getElementById('collectBtn').onclick=submitTask;
+const TASK_LABEL={pending:'待助手领取',claimed:'已领取处理中',done:'已完成'};
 function renderLocalTasks(){
-  const tasks=JSON.parse(localStorage.getItem('sceneTasks')||'[]');
-  document.getElementById('tasks').innerHTML=tasks.map(t=>
-   `<section class="card" style="margin-bottom:12px"><div class="task-head"><div class="task-title">${t.name}</div><span class="pill warn">${t.status||'待处理'}</span></div><div class="bar"><i style="width:8%"></i></div><div class="hint">${t.count}文件/${t.links}链接 · ${t.at||''}${t.scene?' · '+t.scene:''}${t.method?' · '+t.method:''}</div></section>`).join('');
+  fetch('https://api.liuk8.eu.cc/api/scene/tasks').then(r=>r.json()).then(d=>{
+   const bt=d.tasks||[]; const local=JSON.parse(localStorage.getItem('sceneTasks')||'[]');
+   const tasks=bt.length?bt:local;
+   document.getElementById('tasks').innerHTML=tasks.map(t=>
+    `<section class="card" style="margin-bottom:12px"><div class="task-head"><div class="task-title">${escHtml(t.name||'')}</div><span class="pill ${t.status==='done'?'ok':'warn'}">${TASK_LABEL[t.status]||t.status||'待处理'}</span></div><div class="bar"><i style="width:${t.status==='done'?100:t.status==='claimed'?50:8}%"></i></div><div class="hint">${t.count||0}文件/${t.links||0}链接 · ${t.createdAt?new Date(t.createdAt).toLocaleString('zh-CN'):(t.at||'')}${t.scene?' · '+escHtml(t.scene):''}${t.method?' · '+escHtml(t.method):''}${t.result?'<br>'+escHtml(t.result):''}</div></section>`).join('');
+  }).catch(()=>{});
 }
 renderLocalTasks();
 // 状态检测（外站快照，刷新检测时间）
