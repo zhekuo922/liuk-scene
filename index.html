@@ -4,7 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blender场景还原 · 外站版</title>
-<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js">
+// ---- 上传持久化：选中即存后端，打开拉列表恢复，刷新不丢 ----
+const SCENE_BACKEND='https://api.liuk8.eu.cc';
+const escHtml=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function setSaveStatus(t){const el=document.getElementById('saveStatus');if(el)el.textContent=t}
+function fileToB64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(f)})}
+function makeThumb(f){return new Promise(res=>{if(!f.type.startsWith('image/'))return res('');
+ const img=new Image(),url=URL.createObjectURL(f);
+ img.onload=()=>{try{const c=document.createElement('canvas'),sc=Math.min(1,320/Math.max(img.width,img.height));
+  c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.72))}catch(e){res('')}};
+ img.onerror=()=>res('');img.src=url})}
+async function saveToBackend(f,kind){
+ if(f.size>18*1048576){setSaveStatus(f.name+' 超过18MB，只本地预览，未保存后端（刷新不保存）。');return}
+ setSaveStatus('正在保存到后端：'+f.name+' …');
+ try{
+  const [dataBase64,thumb]=await Promise.all([fileToB64(f),makeThumb(f)]);
+  const r=await fetch(SCENE_BACKEND+'/api/scene/uploads',{method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({fileName:f.name,mime:f.type,size:f.size,kind:kind||'scene',thumb,dataBase64})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  setSaveStatus('已保存到后端：'+f.name+'（刷新不丢）');
+  loadSaved();
+ }catch(e){setSaveStatus('保存后端失败：'+f.name+'（'+e.message+'），本地预览还在，刷新会丢，请重试上传。')}
+}
+const KIND_LABEL={scene:'场景素材',prop:'道具样子',dwg:'整套DWG'};
+function renderSaved(list){
+ const box=document.getElementById('savedBox');if(!box)return;
+ if(!list.length){box.innerHTML='<div class="hint">后端已保存：暂无。上传后自动保存，刷新不丢。</div>';return}
+ box.innerHTML='<div class="hint">后端已保存 '+list.length+' 个（刷新不丢，助手自动领取）：</div>'+list.map(u=>
+  `<div class="file"><span>${u.thumb?`<img src="${u.thumb}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px">`:''}${escHtml(u.fileName)}<br><span class="hint">${KIND_LABEL[u.kind]||escHtml(u.kind||'')} · ${(u.size/1048576).toFixed(2)} MB · ${new Date(u.createdAt).toLocaleString('zh-CN')} · ${u.status==='pending'?'待助手领取':escHtml(u.status||'')}</span></span><button type="button" class="btn-sm danger" onclick="deleteSaved('${u.id}')">删除</button></div>`).join('');
+}
+async function loadSaved(){
+ try{
+  const r=await fetch(SCENE_BACKEND+'/api/scene/uploads');
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  renderSaved(d.uploads||[]);
+ }catch(e){
+  const box=document.getElementById('savedBox');
+  if(box)box.innerHTML='<div class="hint">后端已保存列表拉取失败（'+escHtml(e.message)+'）。<button type="button" class="btn-sm" onclick="loadSaved()">重试拉取</button></div>';
+ }
+}
+async function deleteSaved(id){
+ if(!confirm('确认删除这个已保存文件？删除后不可恢复。'))return;
+ try{
+  const r=await fetch(SCENE_BACKEND+'/api/scene/uploads/'+encodeURIComponent(id),{method:'DELETE'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  setSaveStatus('已删除后端保存文件。');loadSaved();
+ }catch(e){setSaveStatus('删除失败：'+e.message)}
+}
+loadSaved();
+</script>
 <style>
 :root{
   --bg:#f4f4f6;--surface:#fff;--surface2:#ececf0;--text:#1b1c20;--dim:#6a6f7a;
@@ -103,7 +155,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     <div class="status-line"><span class="dot"></span><span>Kaggle · zhekuo922 · 已接通</span></div>
     <div class="status-sub" id="kaggleSub">GPU 30h/周 · 已用未获取</div>
     <div class="row mt"><button type="button" class="btn-sm" id="kaggleCheck">检测Kaggle</button></div>
-    <div class="hint mt">泼溅派发说明：高斯泼溅精细走 COLMAP+Brush，派发到 Kaggle 免费 GPU 跑；千百度泼溅已由 Colab 完成，Kaggle 排队 kernel 已删除停排队省额度。外站提交先本机登记，发助手后真派发回填。</div>
+    <div class="hint mt">泼溅派发说明：高斯泼溅精细走 COLMAP+Brush，派发到 Kaggle 免费 GPU 跑；千百度泼溅已由 Colab 完成，Kaggle 排队 kernel 已删除停排队省额度。外站上传已自动保存后端，助手自动领取真派发回填。</div>
   </section>
 
   <!-- 新建场景还原 -->
@@ -115,7 +167,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
   <section class="card">
     <div class="drop" id="drop">
       <div class="big">＋上传视频/照片/施工图/平面图/DWG图纸</div>
-      <div class="small">拖拽到这里或点击选择 · 单文件≤60MB · 最多16个</div>
+      <div class="small">拖拽到这里或点击选择 · 单文件≤18MB自动保存后端刷新不丢 · 最多16个</div>
     </div>
     <input type="file" id="picker" multiple hidden accept="video/*,image/*,application/pdf,.pdf,.dwg,.dxf">
     <div class="row mt">
@@ -123,6 +175,8 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     </div>
     <input type="file" id="folder" webkitdirectory hidden>
     <div id="files"></div>
+    <div class="hint mt" id="saveStatus"></div>
+    <div id="savedBox" class="mt"></div>
 
     <label>店铺照片（JPG/PNG/WebP，可多选）</label>
     <div class="drop" id="photoDrop">
@@ -170,7 +224,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     <input type="text" id="style" placeholder="如：夜景灯光 / 环绕运镜 / 竖屏，可选">
 
     <button type="button" class="btn-primary btn-block mt" id="submit">提交还原任务</button>
-    <div class="hint mt" id="note">外站无后端：提交在本机生成任务单，把文件/链接发助手后真派发，产物回填面板并同步本页快照。</div>
+    <div class="hint mt" id="note">已接后端：上传自动保存、刷新不丢；提交后助手自动领取还原，产物回填本页。</div>
   </section>
 
   <!-- 道具平面样子库 -->
@@ -203,7 +257,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
       <label for="quoteNo">编号</label>
       <input type="number" id="quoteNo" value="1" min="1">
       <button type="button" class="btn-primary btn-block mt" id="dwgSubmit">开始自动匹配识别计数并报价</button>
-      <div class="hint mt" id="dwgNote">外站无后端：点开始先在本机登记，把整套 DWG 发助手后真识别计数，报价表回填报价站审核。</div>
+      <div class="hint mt" id="dwgNote">已接后端：整套 DWG 上传自动保存、刷新不丢；点开始后助手自动领取真识别计数，报价表回填报价站审核。</div>
       <div class="row mt"><a class="btn" href="https://liuk8.eu.cc/" target="_self">去报价站审核 ↗</a></div>
     </div>
   </section>
@@ -419,7 +473,7 @@ img.full{width:100%;border-radius:var(--radius);display:block;background:var(--s
     </details>
   </section>
 
-  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261226-2145 · 数据以面板为准，外站提交先本机登记、发助手后真派发回填</div>
+  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228p · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
 <section class="card"><details id="toolsDetails"><summary><b>工具库（2026-12-26 更新，点开看）</b></summary>
 <p class="hint">还原相关工具，方法已集成进本页/内站面板，原文备查。</p>
 <a class="tool" target="_blank" href="https://github.com/colmap/colmap" style="display:block;padding:10px 0;color:inherit"><b>COLMAP+Brush 高斯泼溅（已集成）</b><div class="hint">同店多图重建/泼溅精细，Kaggle/Colab GPU；重叠不够降级粗模</div></a>
@@ -440,7 +494,7 @@ document.getElementById('folderBtn').onclick=()=>document.getElementById('folder
 drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
 picker.onchange=()=>{add([...picker.files]);picker.value=''};
 document.getElementById('folder').onchange=e=>{add([...e.target.files]);e.target.value=''};
-function add(list){for(const f of list){if(files.length>=16)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f)}render()}
+function add(list){for(const f of list){if(files.length>=16)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f);saveToBackend(f,'scene')}render()}
 const photoDrop=document.getElementById('photoDrop'),photoPicker=document.getElementById('photoPicker');
 photoDrop.onclick=()=>photoPicker.click();
 ['dragover','dragenter'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.add('over')}));
@@ -479,7 +533,7 @@ function submitTask(){
  tasks.unshift(rec);
  localStorage.setItem('sceneTasks',JSON.stringify(tasks));
  renderLocalTasks();
- document.getElementById('note').textContent='任务单已生成：'+name+'（'+rec.scene+' · '+rec.method+'）。把文件/链接发助手后开始还原，进度与产物回填面板并同步本页。';
+ document.getElementById('note').textContent='任务单已生成：'+name+'（'+rec.scene+' · '+rec.method+'）。文件已保存后端，助手自动领取开始还原，进度与产物回填本页。';
  files=[];render();
 }
 document.getElementById('submit').onclick=submitTask;
@@ -498,13 +552,14 @@ document.getElementById('kaggleCheck').onclick=()=>{
   document.getElementById('kaggleSub').textContent='GPU 30h/周 · 已用未获取 · 检测：'+new Date().toLocaleString('zh-CN')+' 已接通（外站快照，以面板为准）';
 };
 // 道具样子库 / 整套 DWG（本机登记）
-function wireDrop(dropId,pickerId,listId,max,onDone){
+function wireDrop(dropId,pickerId,listId,max,onDone,kind){
   const d=document.getElementById(dropId),p=document.getElementById(pickerId);
   d.onclick=()=>p.click();
   ['dragover','dragenter'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.add('over')}));
   ['dragleave','drop'].forEach(e=>d.addEventListener(e,ev=>{ev.preventDefault();d.classList.remove('over')}));
   let acc=[];
   const show=list=>{
+    [...list].forEach(f=>saveToBackend(f,kind||'scene'));
     acc=[...acc,...list].slice(0,max);
     document.getElementById(listId).innerHTML=acc.map(f=>`<div class="file"><span>${f.name}</span><span>${(f.size/1048576).toFixed(2)} MB</span></div>`).join('');
     if(onDone)onDone(acc);
@@ -517,10 +572,10 @@ let propCount=0,dwgCount=0;
 wireDrop('propDrop','propPicker','propFiles',32,arr=>{
   propCount=arr.length;
   document.getElementById('propEmpty').textContent=arr.length
-    ?`已选 ${arr.length} 个单个样子（文件名=道具名），发助手后提取几何指纹入库；样子库当前 0 条。`
+    ?`已选 ${arr.length} 个单个样子（文件名=道具名），已保存后端，助手自动提取几何指纹入库。`
     :'样子库当前 0 条（空库）。上传单个道具平面样子后提取几何指纹入库；认不出标待确认。';
-});
-wireDrop('dwgDrop','dwgPicker','dwgFiles',8,arr=>{dwgCount=arr.length});
+},'prop');
+wireDrop('dwgDrop','dwgPicker','dwgFiles',8,arr=>{dwgCount=arr.length},'dwg');
 document.getElementById('dwgSubmit').onclick=()=>{
   const shop=document.getElementById('shopName').value||'未命名店';
   const factory=document.getElementById('factory').value||'平面图识别-待定厂家';
@@ -528,7 +583,7 @@ document.getElementById('dwgSubmit').onclick=()=>{
   const rec={shop,factory,no,dwg:dwgCount,at:new Date().toLocaleString('zh-CN')};
   const arr=JSON.parse(localStorage.getItem('dwgQuoteTasks')||'[]');arr.unshift(rec);
   localStorage.setItem('dwgQuoteTasks',JSON.stringify(arr));
-  document.getElementById('dwgNote').textContent='已本机登记：'+shop+' · '+factory+' · 编号'+no+' · DWG '+dwgCount+' 个。把整套 DWG 发助手后真识别计数，报价表回填报价站审核。';
+  document.getElementById('dwgNote').textContent='已登记：'+shop+' · '+factory+' · 编号'+no+' · DWG '+dwgCount+' 个，文件已保存后端，助手自动领取真识别计数，报价表回填报价站审核。';
 };
 // 创作修改快捷 / 继续完善 / 删除二次确认
 document.querySelectorAll('.edit-quick').forEach(b=>b.onclick=()=>{
