@@ -17,18 +17,48 @@ function makeThumb(f){return new Promise(res=>{if(!f.type.startsWith('image/'))r
   c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.72))}catch(e){res('')}};
  img.onerror=()=>res('');img.src=url})}
-async function saveToBackend(f,kind){
- if(f.size>18*1048576){setSaveStatus(f.name+' 超过18MB，只本地预览，未保存后端（刷新不保存）。');return}
- setSaveStatus('正在保存到后端：'+f.name+' …');
+// 串行上传队列：大图前端压缩后逐张传，进度可见，失败自动重试1次
+let upQueue=[],upRunning=false,upDone=0,upTotal=0,upFailed=[];
+function upStatus(extra){setSaveStatus('上传进度：已保存 '+upDone+'/'+upTotal+' 个'+(upQueue.length?'，排队 '+upQueue.length+' 个':'')+(upFailed.length?'，失败 '+upFailed.length+' 个（'+upFailed.join('、')+'）':'')+(extra?' · '+extra:''))}
+function compressImage(f){return new Promise(res=>{
+ if(!f.type.startsWith('image/'))return res(f);
+ const img=new Image(),url=URL.createObjectURL(f);
+ img.onload=()=>{try{const sc=Math.min(1,1920/Math.max(img.width,img.height));
+  if(sc>=1&&f.size<600*1024){URL.revokeObjectURL(url);return res(f)}
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  URL.revokeObjectURL(url);
+  c.toBlob(b=>{if(!b||b.size>=f.size)return res(f);
+   res(new File([b],f.name.replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'}))},'image/jpeg',.82);
+ }catch(e){res(f)}};
+ img.onerror=()=>res(f);img.src=url})}
+async function uploadOne(f,kind){
+ const cf=await compressImage(f);
+ if(cf.size>18*1048576)throw new Error('超过18MB');
+ const [dataBase64,thumb]=await Promise.all([fileToB64(cf),makeThumb(cf)]);
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),120000);
  try{
-  const [dataBase64,thumb]=await Promise.all([fileToB64(f),makeThumb(f)]);
-  const r=await fetch(SCENE_BACKEND+'/api/scene/uploads',{method:'POST',headers:{'content-type':'application/json'},
-   body:JSON.stringify({fileName:f.name,mime:f.type,size:f.size,kind:kind||'scene',thumb,dataBase64})});
+  const r=await fetch(SCENE_BACKEND+'/api/scene/uploads',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,
+   body:JSON.stringify({fileName:cf.name,mime:cf.type,size:cf.size,kind:kind||'scene',thumb,dataBase64})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
-  setSaveStatus('已保存到后端：'+f.name+'（刷新不丢）');
-  loadSaved();
- }catch(e){setSaveStatus('保存后端失败：'+f.name+'（'+e.message+'），本地预览还在，刷新会丢，请重试上传。')}
+ }finally{clearTimeout(tm)}
+}
+async function pumpQueue(){
+ if(upRunning)return;upRunning=true;
+ while(upQueue.length){
+  const {f,kind}=upQueue.shift();
+  upStatus('正在保存：'+f.name);
+  let ok=false,err=null;
+  for(let a=0;a<2&&!ok;a++){try{await uploadOne(f,kind);ok=true}catch(e){err=e;if(a===0)upStatus(f.name+' 失败，自动重试1次…')}}
+  if(ok)upDone++;else upFailed.push(f.name);
+  upStatus(ok?'刚保存：'+f.name:(f.name+' 保存失败（'+(err&&err.message||err)+'），本地预览还在，可重新选它再传'));
+ }
+ upRunning=false;upStatus('全部处理完，刷新不丢');loadSaved();
+}
+function saveToBackend(f,kind){
+ if(!f.type.startsWith('image/')&&f.size>18*1048576){upTotal++;upFailed.push(f.name);upStatus(f.name+' 超过18MB，未保存后端');return}
+ upQueue.push({f,kind:kind||'scene'});upTotal++;upStatus('已加入队列：'+f.name);pumpQueue();
 }
 const KIND_LABEL={scene:'效果图汇集',photo:'实际照片',prop:'道具样子',dwg:'整套DWG'};
 function renderSaved(list){
@@ -170,7 +200,7 @@ label.drop{margin:0}
   <section class="card">
     <label class="drop" id="drop" for="picker">
       <div class="big">＋效果图汇集上传（只建广州云山一个）</div>
-      <div class="small">以后按上传的效果图建模；首批多图作学习数据存档，不分店铺，本次只建广州云山一个，其余只存档不建 · 也可混传视频/施工图/平面图/DWG · 单文件≤18MB自动保存后端刷新不丢 · 最多64个</div>
+      <div class="small">以后按上传的效果图建模；首批多图作学习数据存档，不分店铺，本次只建广州云山一个，其余只存档不建 · 也可混传视频/施工图/平面图/DWG · 大图自动压缩逐张串行保存后端刷新不丢 · 最多200个</div>
     </label>
     <input type="file" id="picker" multiple class="filepick" accept="video/*,image/*,application/pdf,.pdf,.dwg,.dxf">
     <div class="row mt">
@@ -184,7 +214,7 @@ label.drop{margin:0}
     <label>店铺实际照片（JPG/PNG/WebP，可多选）</label>
     <label class="drop" id="photoDrop" for="photoPicker">
       <div class="big">＋上传店铺实际照片</div>
-      <div class="small">实际照片对照广州云山效果图识别 · 拖拽或点击选择 · 多选选中即预览</div>
+      <div class="small">实际照片对照广州云山效果图识别 · 拖拽或点击选择 · 最多200张 · 大图自动压缩逐张保存</div>
     </label>
     <input type="file" id="photoPicker" multiple class="filepick" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
     <div class="thumbs" id="thumbs"></div>
@@ -238,7 +268,7 @@ label.drop{margin:0}
   <section class="card">
     <label class="drop" id="propDrop" for="propPicker">
       <div class="big">＋上传单个道具平面样子</div>
-      <div class="small">.dwg/.dxf/图片/PDF · 文件名=道具名 · 多选≤32</div>
+      <div class="small">.dwg/.dxf/图片/PDF · 文件名=道具名 · 多选≤200</div>
     </label>
     <input type="file" id="propPicker" multiple class="filepick" accept=".dwg,.dxf,image/*,application/pdf,.pdf">
     <div id="propFiles"></div>
@@ -246,10 +276,10 @@ label.drop{margin:0}
 
     <div class="subzone">
       <h3>整套 DWG 平面图识别计数报价</h3>
-      <div class="hint">上传整套 .dwg/.dxf（≤8个）：转DXF读实体→闭合轮廓聚类切道具（散线/炸开图块也切）→认名→尺寸标注/比例校准→计数→对标准单价（310条）出报价审核表，缺价标红。报价数据与报价站一致。</div>
+      <div class="hint">上传整套 .dwg/.dxf（≤200个）：转DXF读实体→闭合轮廓聚类切道具（散线/炸开图块也切）→认名→尺寸标注/比例校准→计数→对标准单价（310条）出报价审核表，缺价标红。报价数据与报价站一致。</div>
       <label class="drop mt" id="dwgDrop" for="dwgPicker">
         <div class="big">＋上传整套 DWG/DXF 平面图</div>
-        <div class="small">拖拽到这里或点击选择 · 最多8个</div>
+        <div class="small">拖拽到这里或点击选择 · 最多200个</div>
       </label>
       <input type="file" id="dwgPicker" multiple class="filepick" accept=".dwg,.dxf">
       <div id="dwgFiles"></div>
@@ -476,7 +506,7 @@ label.drop{margin:0}
     </details>
   </section>
 
-  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228r · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
+  <div class="hint">外站版 · 与内站面板同一套功能/数据快照 · 版本 20261228s · 上传已保存后端刷新不丢，助手自动领取真派发回填</div>
 <section class="card"><details id="toolsDetails"><summary><b>工具库（2026-12-26 更新，点开看）</b></summary>
 <p class="hint">还原相关工具，方法已集成进本页/内站面板，原文备查。</p>
 <a class="tool" target="_blank" href="https://github.com/colmap/colmap" style="display:block;padding:10px 0;color:inherit"><b>COLMAP+Brush 高斯泼溅（已集成）</b><div class="hint">同店多图重建/泼溅精细，Kaggle/Colab GPU；重叠不够降级粗模</div></a>
@@ -496,14 +526,14 @@ document.getElementById('folderBtn').onclick=()=>document.getElementById('folder
 drop.addEventListener('drop',ev=>add(ev.dataTransfer.files));
 picker.onchange=()=>{add([...picker.files]);picker.value=''};
 document.getElementById('folder').onchange=e=>{add([...e.target.files]);e.target.value=''};
-function add(list,kind){for(const f of list){if(files.length>=64)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f);try{saveToBackend(f,kind||'scene')}catch(e){}}render()}
+function add(list,kind){for(const f of list){if(files.length>=200)break;if(f.size>60*1048576){alert(f.name+' 超过60MB，未加入');continue}files.push(f);try{saveToBackend(f,kind||'scene')}catch(e){}}render()}
 const photoDrop=document.getElementById('photoDrop'),photoPicker=document.getElementById('photoPicker');
 ['dragover','dragenter'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.add('over')}));
 ['dragleave','drop'].forEach(e=>photoDrop.addEventListener(e,ev=>{ev.preventDefault();photoDrop.classList.remove('over')}));
 photoDrop.addEventListener('drop',ev=>add([...ev.dataTransfer.files].filter(f=>f.type.startsWith('image/')),'photo'));
 photoPicker.onchange=()=>{add([...photoPicker.files],'photo');photoPicker.value=''};
 function renderThumbs(){const imgs=files.filter(f=>f.type.startsWith('image/'));
- document.getElementById('thumbs').innerHTML=imgs.map(f=>`<figure><img src="${URL.createObjectURL(f)}" alt="${f.name}"><figcaption>${f.name}</figcaption></figure>`).join('');
+ document.getElementById('thumbs').innerHTML=imgs.slice(0,60).map(f=>`<figure><img src="${URL.createObjectURL(f)}" alt="${f.name}"><figcaption>${f.name}</figcaption></figure>`).join('');
  document.getElementById('photoCount').textContent=imgs.length?`已选照片 ${imgs.length} 张`:'';
 }
 function render(){renderThumbs();filesEl.innerHTML=files.map(f=>`<div class="file"><span>${f.name}</span><span>${(f.size/1048576).toFixed(2)} MB</span></div>`).join('')}
@@ -569,13 +599,13 @@ function wireDrop(dropId,pickerId,listId,max,onDone,kind){
   return ()=>acc.slice(0,max);
 }
 let propCount=0,dwgCount=0;
-wireDrop('propDrop','propPicker','propFiles',32,arr=>{
+wireDrop('propDrop','propPicker','propFiles',200,arr=>{
   propCount=arr.length;
   document.getElementById('propEmpty').textContent=arr.length
     ?`已选 ${arr.length} 个单个样子（文件名=道具名），已保存后端，助手自动提取几何指纹入库。`
     :'样子库当前 0 条（空库）。上传单个道具平面样子后提取几何指纹入库；认不出标待确认。';
 },'prop');
-wireDrop('dwgDrop','dwgPicker','dwgFiles',8,arr=>{dwgCount=arr.length},'dwg');
+wireDrop('dwgDrop','dwgPicker','dwgFiles',200,arr=>{dwgCount=arr.length},'dwg');
 document.getElementById('dwgSubmit').onclick=()=>{
   const shop=document.getElementById('shopName').value||'未命名店';
   const factory=document.getElementById('factory').value||'平面图识别-待定厂家';
